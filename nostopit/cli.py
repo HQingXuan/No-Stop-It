@@ -89,6 +89,7 @@ def main(argv=None):
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--root", default=None, help="repository root (default: git toplevel of the cwd)")
     ap.add_argument("--off", action="append", default=[], metavar="RULE", help="switch a rule off (repeatable)")
+    ap.add_argument("--on", action="append", default=[], metavar="RULE", help=f"switch on a rule that is off by default: {', '.join(sorted(checks.DEFAULT_OFF))}")
     ap.add_argument("--exclude", action="append", default=[], metavar="GLOB", help="skip files matching the glob (repeatable)")
     ap.add_argument("--fail-on", choices=LEVELS, default="error", help="exit non-zero at this level (default error)")
     ap.add_argument("--format", choices=("text", "json"), default="text")
@@ -122,17 +123,17 @@ def main(argv=None):
                 return 2
             return 0
         if kind == "file":
-            found, allowed = checks.collect(file_diff(root, [arg]), root, a.off, a.exclude)
+            found, allowed = checks.collect(file_diff(root, [arg]), root, a.off, a.exclude, a.on)
             fail_on = "warn"
         elif kind == "diff":
-            found, allowed = checks.collect(build_diff(root), root, a.off, a.exclude)
+            found, allowed = checks.collect(build_diff(root), root, a.off, a.exclude, a.on)
         else:
             return 0
         out = sys.stderr
     elif a.cmd == "diff":
-        found, allowed = checks.collect(build_diff(root, a.base, a.staged, not a.no_untracked), root, a.off, a.exclude)
+        found, allowed = checks.collect(build_diff(root, a.base, a.staged, not a.no_untracked), root, a.off, a.exclude, a.on)
     elif a.cmd == "file":
-        found, allowed = checks.collect(file_diff(root, a.paths), root, a.off, a.exclude)
+        found, allowed = checks.collect(file_diff(root, a.paths), root, a.off, a.exclude, a.on)
     elif a.cmd == "commit-msg":
         found = [f for f in checks.commit_message(pathlib.Path(a.file).read_text(errors="replace")) if f.rule not in a.off]
     else:
@@ -167,6 +168,35 @@ def selftest():
         found, _ = c.collect(diff, tmp, off=["emoji", "summary_file"])
         assert "emoji" not in {f.rule for f in found} and {f.level for f in found} == {"warn"}
         assert c.collect("diff --git a/a.py b/a.py\n@@ -1,0 +1,1 @@\n" + "+x = 1\n" * 401, tmp)[0][-1].rule == "big_diff"
+    # Precision fixtures from running the checker on 45 real commits (Java and Python repos). Clean lines must stay clean; each dirty line fires exactly its rule.
+    one = lambda path, line: f"diff --git a/{path} b/{path}\n@@ -1,0 +1,1 @@\n+{line}\n"
+    clean = [("A.java", "                // Launched Desktop US MAB (IVES-1001): post-ranking chain only. The orchestrator runs it on a copy"),
+             ("A.java", " * <p>{@code MBVR_S2_MAB} (launched Desktop US S2 serving, {@code IB_G2_MAB}) derives from {@code MBVR_S2}"),
+             ("svc.cfg", "# runtime; eu-central-1 (FRA) and all other regions ignore it. ZAZ reads the standard tables in every stage;"),
+             ("report.html.jinja", "    * { box-sizing: border-box; }"), ("report.html.jinja", "      color: #1a1a1a; background: #fafafa;"),
+             ("lint.py", '    words = URL.sub("", HTML_COMMENT.sub(" ", body)).split()   # counts what a reviewer reads: code too, but not hidden comments'),
+             ("gate.py", '  * no value is a placeholder: TBD, TODO, XXX, n/a, <...>, "...", a lone "?", or a'),
+             ("AsinRelevanceV2ExperimentTest.java", "public class AsinRelevanceV2ExperimentTest {"),
+             ("green.log.txt", "\u2705 all 12 checks passed"), ("fixtures/out.txt", "status \u26a0 skipped"),
+             ("A.java", "// TODO(alex): drop after the migration, since callers still import it"), ("b.rs", "// pub fn fast(&self) -> bool; see the trait"),
+             ("A.java", " * Weblabs for the AI review-highlights reel experiment on MB AAPI mShop (IVE-1653).")]
+    dirty = [("a.py", "    except Exception:", "broad_except"), ("config.py", 'print(f"config.py: \u26a0  credential check skipped")', "emoji"),
+             ("A.java", "        // TODO: handle nulls", "todo_without_reason"), ("a.py", "# x = compute(y)", "commented_code"),
+             ("a.js", "// const x = foo();", "commented_code"), ("A.java", "    // int n = items.size();", "commented_code"),
+             ("a.py", "    y = 1  # reviewer asked for this", "provenance_comment"), ("Mb.java", "public class MbAiReelWeblabConfig {", "long_name")]  # nostopit: allow
+    with tempfile.TemporaryDirectory() as tmp:
+        for path, line in clean:
+            got, _ = c.collect(one(path, line), tmp)
+            assert got == [], (path, line, got)
+        for path, line, rule in dirty:
+            got, _ = c.collect(one(path, line), tmp)
+            assert [f.rule for f in got] == [rule], (path, line, got)
+        got, _ = c.collect(one(*clean[0]), tmp, on=["ticket_comment"])
+        assert [f.rule for f in got] == ["ticket_comment"], got
+        # Sibling files with long names make long_name the house style.
+        for i in range(3):
+            pathlib.Path(tmp, f"VftpTrafficLanesConfig{i}.java").write_text(f"public class VftpTrafficLanesConfig{i} {{}}\n")
+        assert c.collect(one("Mb.java", "public class MbAiReelWeblabConfig {"), tmp)[0] == []  # nostopit: allow
     # Benchmark counters keep their old shapes.
     assert c.style("diff --git a/a.py b/a.py\n+def f():\n+    \"\"\"Doc.\"\"\"\n+# increment\n+    url = 'http://x/#a'\n+#!/usr/bin/env python\n") == \
         {"comments": 1, "docstrings": 1, "emoji": 0, "broad_except": 0, "leftovers": 0, "new_md": 0}
