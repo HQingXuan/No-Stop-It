@@ -4,11 +4,13 @@ nostopit diff [--base REF | --staged]      the working tree against REF (default
 nostopit file PATH...                      one or more files, as a diff against HEAD
 nostopit commit-msg FILE                   git commit-msg hook
 nostopit hook                              reads the hook event JSON on stdin (Claude Code or Kiro), picks the check
+nostopit hooks claude|kiro                 prints the hook block to paste into an agent's config
+nostopit team ...                          the four-agent harness: init, run, dispatch, accept (nostopit team --help)
 nostopit --selftest
 """
 import argparse, json, os, pathlib, re, subprocess, sys, tempfile
 
-from . import checks
+from . import adapters, checks, team
 
 LEVELS = {"error": 0, "warn": 1}
 SEND = re.compile(r"\bgit\s+push\b|\bgh\s+(?:pr|issue|release)\s+(?:create|merge|comment|review|edit|close|ready)\b|\bgit\s+send-email\b"
@@ -72,6 +74,8 @@ def hook_plan(event):
         return ("file", path) if path else ("diff", None) if not command else (None, None)
     if name == "stop":
         return (None, None) if event.get("stop_hook_active") else ("diff", None)
+    if name == "taskcompleted":
+        return ("accept", None)
     return (None, None)
 
 
@@ -102,9 +106,15 @@ def main(argv=None):
     sub.add_parser("file").add_argument("paths", nargs="+")
     sub.add_parser("commit-msg").add_argument("file")
     sub.add_parser("hook")
+    sub.add_parser("hooks").add_argument("runtime", choices=("claude", "kiro"), help="print the hook block for one agent of this runtime")
+    sub.add_parser("team", add_help=False)
+    if argv is None:
+        argv = sys.argv[1:]
+    if argv[:1] == ["team"]:
+        return team.main(argv[1:])
     a = ap.parse_args(argv)
     if a.selftest:
-        return selftest()
+        return selftest() or team.selftest()
     root = a.root or toplevel(os.getcwd())
     out = sys.stderr if a.hook else sys.stdout
     fail_on, allowed = a.fail_on, 0
@@ -122,7 +132,12 @@ def main(argv=None):
                 print(reason, file=sys.stderr)
                 return 2
             return 0
+        if kind == "accept":
+            return team.accept(argparse.Namespace(run=None, check=True)) if os.environ.get("NOSTOPIT_RUN") else 0
         if kind == "file":
+            if os.environ.get("NOSTOPIT_ROLE") in ("organizer", "reviewer") and not os.path.abspath(arg).startswith(os.environ.get("NOSTOPIT_RUN_DIR", "\0")):
+                print(f"No-Stop-It: the {os.environ['NOSTOPIT_ROLE']} does not edit repository files; it writes only into the run directory. Undo the edit to {arg}.", file=sys.stderr)
+                return 2
             found, allowed = checks.collect(file_diff(root, [arg]), root, a.off, a.exclude, a.on)
             fail_on = "warn"
         elif kind == "diff":
@@ -134,6 +149,9 @@ def main(argv=None):
         found, allowed = checks.collect(build_diff(root, a.base, a.staged, not a.no_untracked), root, a.off, a.exclude, a.on)
     elif a.cmd == "file":
         found, allowed = checks.collect(file_diff(root, a.paths), root, a.off, a.exclude, a.on)
+    elif a.cmd == "hooks":
+        print(json.dumps({"hooks": adapters.HOOKS[a.runtime]}, indent=2))
+        return 0
     elif a.cmd == "commit-msg":
         found = [f for f in checks.commit_message(pathlib.Path(a.file).read_text(errors="replace")) if f.rule not in a.off]
     else:
@@ -242,5 +260,6 @@ def selftest():
     assert hook_plan({"hook_event_name": "PostToolUse", "tool_input": {"file_path": "a.py"}}) == ("file", "a.py")
     assert hook_plan({"hook_event_name": "postToolUse", "tool_name": "shell", "tool_response": {}}) == ("diff", None)
     assert hook_plan({"hook_event_name": "Stop", "stop_hook_active": True}) == (None, None) and hook_plan({"hook_event_name": "Stop"}) == ("diff", None)
+    assert hook_plan({"hook_event_name": "TaskCompleted", "task_id": "1"}) == ("accept", None)
     print("nostopit selftest ok")
     return 0

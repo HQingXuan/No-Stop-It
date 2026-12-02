@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "review.json: the reviewer's verdict, read by `nostopit team accept` as data",
+  "type": "object",
+  "required": ["run", "round", "verdict", "summary", "criteria", "findings", "checker"],
+  "properties": {
+    "run": {"type": "string"},
+    "round": {"type": "integer"},
+    "verdict": {"type": "string", "enum": ["ship", "fix", "reject"], "description": "ship: every criterion PASS and no must finding; fix: fixable; reject: the approach is wrong"},
+    "summary": {"type": "string", "description": "one line"},
+    "criteria": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "verdict", "evidence"],
+        "properties": {
+          "id": {"type": "integer"},
+          "verdict": {"type": "string", "enum": ["PASS", "FAIL", "UNKNOWN"]},
+          "evidence": {"type": "string", "description": "the file and line read, or the command run and what it printed; for UNKNOWN, what was tried"}
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "severity", "confidence", "path", "line", "what", "problem", "fix", "if_skipped"],
+        "properties": {
+          "id": {"type": "integer"},
+          "severity": {"type": "string", "enum": ["must", "should", "nice"]},
+          "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
+          "path": {"type": "string"},
+          "line": {"type": "integer"},
+          "what": {"type": "string", "description": "what this code or text is, for a reader who has not seen it"},
+          "problem": {"type": "string", "description": "the concrete case: this input or situation leads to this wrong result"},
+          "fix": {"type": "string", "description": "the smallest fix that works"},
+          "if_skipped": {"type": "string"}
+        }
+      }
+    },
+    "checker": {
+      "type": "object",
+      "required": ["errors", "warnings", "allowed"],
+      "properties": {"errors": {"type": "integer"}, "warnings": {"type": "integer"}, "allowed": {"type": "integer"}},
+      "description": "from the reviewer's own `nostopit diff` run"
+    },
+    "not_checked": {"type": "string", "description": "one line, if something mattered and could not be checked"}
+  }
+}

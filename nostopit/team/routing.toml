@@ -1,0 +1,41 @@
+# Task type -> what the worker and reviewer load, the criteria the organizer starts from, and the limits the harness enforces.
+# `nostopit team init` copies this file to .nostopit/routing.toml; edit that copy per repository.
+
+[types.code]
+match = ["implement", "fix", "refactor", "add", "change", "bug", "test", "migrate", "script", "endpoint", "flag"]
+worker_skills = ["no-stop-it", "ponytail"]
+reviewer_skills = ["no-stop-it", "ponytail-review"]
+criteria = [
+  "Behavior: <what the user can do or see after the change>, shown by <a test or a command and its output>",
+  "Tests: one test per new behavior, and the test fails when that behavior is broken",
+  "Checker: `nostopit diff --base <base>` reports 0 errors; every `nostopit: allow` names its reason in result.json",
+  "Scope: no file outside <the files the task needs> changes; no new dependency, flag or option the criteria do not need",
+]
+
+[types.document]
+match = ["design", "doc", "document", "readiness", "plan", "deck", "wiki", "rfc", "proposal", "one-pager", "runbook"]
+worker_skills = ["no-stop-it-docs", "no-stop-it-hld", "no-stop-it-lld", "no-stop-it-writing"]
+reviewer_skills = ["no-stop-it-docs", "no-stop-it-hld", "no-stop-it-lld", "no-stop-it-writing"]
+criteria = [
+  "Sections match <the team template or the previous document of this kind>; a section that does not apply says so in one line",
+  "Every decision lists its options with cons that name the thing that kills each one, and ends in a verdict with the fallback",
+  "No reference to a section, number or option letter that no longer exists; the same number has the same value everywhere",
+  "A reader from <the other team> can follow the summary and the flow without opening the code",
+]
+
+[types.message]
+match = ["reply", "comment", "update", "message", "email", "slack", "ticket", "pr description", "release note"]
+worker_skills = ["no-stop-it-writing"]
+reviewer_skills = ["no-stop-it-writing"]
+criteria = [
+  "Says what the reader asked for first, in the form they asked for (a yes or no, a list, a thing to send)",
+  "Every claim names its evidence; the acts performed are named, not graded",
+  "Nothing is sent: the text is in the run directory for the user to send",
+]
+
+[limits]
+fix_rounds = 3        # after this many fix rounds the organizer hands the run to the user
+escalate_after = 2    # from this round a fresh worker runs on the escalation model chosen at init
+stall_minutes = 30    # a dispatch that has not finished in this long is killed and the run marked stalled
+max_turns = 60        # per dispatch, where the runtime has a turn limit
+budget_usd = 10       # per dispatch, where the runtime takes a budget

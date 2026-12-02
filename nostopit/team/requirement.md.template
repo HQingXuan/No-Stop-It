@@ -1,0 +1,19 @@
+---
+run: {run}
+type: {type}
+worker_skills: {worker_skills}
+reviewer_skills: {reviewer_skills}
+---
+
+# Task
+
+{task}
+
+# Out of scope
+
+- <what a reader might expect here and will not get, and why>
+
+# Acceptance criteria
+
+1. <one sentence a reviewer can mark PASS or FAIL by reading a file or running a command>
+2. <...>
