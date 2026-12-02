@@ -1,3 +1,0 @@
-store.py
-README.md
-test_store.py

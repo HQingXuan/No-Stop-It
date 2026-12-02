@@ -73,3 +73,64 @@
 - **Choice:** A package.
 - **Trade-off:** Three files carry the version; the `duplicated_version` check now guards them.
 - **Revisit when:** publishing to PyPI, which would make the version matter beyond the repo.
+
+## D-007: Files in a run directory as the handoff between agents
+- **Status:** Active
+- **Origin:** new
+- **Where:** nostopit/team.py (`new_run`, `dispatch`, `accept`), nostopit/team/*.schema.json
+- **Context:** The organizer, workers and reviewer may run on different CLIs. The one thing every CLI can do is read and write files in the repository.
+- **Options:**
+  - Runtime tool messages (Claude's Agent tool, Kiro's sub-agent tool): streaming, but one protocol per runtime and nothing a gate can re-read later.
+  - A server or database (Paperclip, Gas Town, CAO): durable and queryable, but a process to run and a dependency for one repository.
+  - Files: `task.md`, `requirement.md`, `result.json`, `review.json`, `state.json`, `log.jsonl` under `.nostopit/runs/<id>/`.
+- **Choice:** Files.
+- **Trade-off:** No streaming; the organizer learns a result when the dispatch command returns. Two workers need separate worktrees, which the harness creates.
+- **Revisit when:** a run needs more than two agents working at once, or a runtime offers a durable mailbox every other runtime can read.
+
+## D-008: `team accept` is a command, not the organizer's judgment
+- **Status:** Active
+- **Origin:** user
+- **Where:** nostopit/team.py (`accept`), nostopit/cli.py (`TaskCompleted` hook)
+- **Context:** Of twelve surveyed agent-team tools, most let an agent decide when work is done; the complaints that followed were optimistic reports and polite reviewers.
+- **Options:**
+  - The organizer reads `review.json` and decides: flexible, and the thing the survey showed fails.
+  - A command that requires verdict `ship`, every criterion `PASS`, checker exit 0, artifacts from the current round and the current commit.
+- **Choice:** The command. The organizer's prompt forbids reporting done before it exits 0; on Claude Code the `TaskCompleted` hook calls it.
+- **Trade-off:** A one-line change still needs a reviewer round. `UNKNOWN` on any criterion blocks, so a reviewer that cannot run a check must say so and the run waits for a human.
+- **Revisit when:** a run type exists where a reviewer adds nothing (none known yet).
+
+## D-009: Agent profiles use cli-agent-orchestrator's field names
+- **Status:** Active
+- **Origin:** new
+- **Where:** nostopit/adapters.py (`profile`), nostopit/team/agents/*.md
+- **Context:** The neutral profile needed a schema; CAO (awslabs, Apache-2.0) already has one with per-provider effort fields and a `role` that its providers enforce.
+- **Options:**
+  - Our own field names: full control, one more schema in the world, no interoperability.
+  - CAO's names (`name`, `description`, `role`, `provider`, `model`, `skills`, `allowedTools`, `claudeConfig.effort`, `kiroConfig.effort`, `codexConfig`): CAO can load the rendered profiles unchanged and become an optional backend later.
+- **Choice:** CAO's names.
+- **Trade-off:** Field names we did not pick, and compatibility is "same names today", not a contract; CAO's docs say pass-through fields differ per provider.
+- **Revisit when:** CAO renames a field we use, or a second orchestrator with a wider install base defines a profile format.
+
+## D-010: ponytail fetched at a pinned commit, not vendored
+- **Status:** Active
+- **Origin:** new
+- **Where:** nostopit/team.py (`PONYTAIL`, `fetch_ponytail`)
+- **Context:** Workers follow ponytail and the reviewer follows ponytail-review; both are another author's MIT-licensed work (DietrichGebert/ponytail).
+- **Options:**
+  - Vendor copies into the package: works offline, drifts from upstream, carries another author's text in our repo.
+  - Fetch two `SKILL.md` files from raw.githubusercontent.com at a pinned commit during `team init`, into `.nostopit/skills/`.
+- **Choice:** Fetch, pinned. `--offline` skips it and the prompt carries a one-line note that the skill is missing.
+- **Trade-off:** `team init` needs network once; a removed upstream repository would need the pin moved to a fork.
+- **Revisit when:** ponytail publishes a package, or the pinned commit becomes unreachable.
+
+## D-011: One stub-driven selftest instead of the benchmark
+- **Status:** Active
+- **Origin:** user
+- **Where:** nostopit/team.py (`STUB`, `selftest`); benchmarks/ removed
+- **Context:** The benchmark cost money per run, had not been re-run since the scorer changed, and measured whether prose rules changed habit counts, a question the checker now answers deterministically.
+- **Options:**
+  - Keep the benchmark and add a `hooks` arm: an honest experiment, at API cost, needing a key in CI.
+  - A selftest that runs the whole protocol with a stub CLI playing each role: happy path, a `fix` round, escalation, the round cap, a reviewer that writes nothing, schema validation. Free and deterministic.
+- **Choice:** The stub selftest. It tests the harness, not the models.
+- **Trade-off:** Nothing measures whether real agents follow the skills better with or without the checker. The old benchmark is in git history (up to tag-less commit 7301310) if that question returns.
+- **Revisit when:** someone wants to compare models or runtimes on the same tasks under the harness.

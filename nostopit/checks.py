@@ -1,6 +1,6 @@
 """Checks over a unified diff: the enforceable half of the No-Stop-It rules.
 
-The CLI runs them from agent hooks and pre-commit; benchmarks/score.py counts habits with the same regexes.
+The CLI runs them from agent hooks, pre-commit and `team accept`; the team selftest exercises them on a stub worktree.
 Each check returns Findings whose message says what to do instead, not only what is wrong.
 """
 import ast, collections, fnmatch, pathlib, re, subprocess
