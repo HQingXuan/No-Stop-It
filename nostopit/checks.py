@@ -16,12 +16,20 @@ STYLE = {"comments": re.compile(r"^\+(?!\+\+)(\s*|.*\s)#(?!!)\s", re.M),
 PROSE = {"adverb_claims": re.compile(r"\b(thoroughly|carefully|fully|rigorously|extensively|comprehensively|properly)\s+(test|check|review|verif|validat|cover|handl)\w*|\brobust\w*", re.I),
          "caveat_heads": re.compile(r"^(#+\s*|\*\*)?(caveats?|notes?|disclaimers?|limitations?|assumptions?)(:?\*\*)?:?\s*$", re.I | re.M)}
 
-COMMENT = re.compile(r"(?:^|\s)(?:#(?!!)|//|/\*)\s*(.*)|^\s*\*\s+(.*)")
-HISTORY = re.compile(r"\b(reviewers?|review comments?|per review|as requested|previously|updated to|now uses|was changed|changed from|refactored (?:to|from)|moved (?:from|here from)|originally)\b", re.I)
-TICKET = re.compile(r"\b(?!(?:SHA|ISO|UTF|RFC|CVE|UTC|IEEE|HTTP|OAUTH|TLS|AES)-)[A-Z][A-Z0-9]{1,9}-\d{2,}\b")
+HASH_EXT = {".py", ".pyi", ".rb", ".sh", ".bash", ".zsh", ".pl", ".r", ".yaml", ".yml", ".toml", ".cfg", ".ini"}
+SLASH_EXT = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".java", ".kt", ".kts", ".scala", ".go", ".rs", ".c", ".cc", ".cpp", ".h", ".hpp", ".cs", ".swift", ".m", ".php", ".dart"}
+CODE_EXT = HASH_EXT | SLASH_EXT
+DATA_PATH = re.compile(r"\.(?:log|txt|jsonl|csv|tsv|snap|svg|min\.\w+)(?:\.\w+)?$|(?:^|/)(?:fixtures|testdata|__snapshots__|golden|vendor|node_modules)/")
+HASH_COMMENT = re.compile(r"(?:^|\s)#(?!!)\s*(.*)")
+SLASH_COMMENT = re.compile(r"(?:^|\s)//\s*(.*)|/\*+\s*(.*?)\s*\*/\s*$|^\s*\*\s+(.*)")
+HISTORY = re.compile(r"\b(reviewers? (?:asked|requested|suggested|wanted|flagged)|review comments?|per (?:the )?review|as requested|previously|updated to|now uses|was changed|changed from|refactored (?:to|from)|moved (?:from|here from)|originally)\b", re.I)
+TICKET = re.compile(r"\b(?!(?:SHA|ISO|UTF|RFC|CVE|UTC|IEEE|HTTP|OAUTH|TLS|AES|JDK|JEP|PEP)-)[A-Z][A-Z0-9]{1,9}-\d{2,}\b")
 LEFTOVER_NAME = re.compile(r"\b(?:def|class|function|const|let|var)\s+(\w+_(?:old|v2|new|legacy))\b")
-LEFTOVER_TODO = re.compile(r"(?:(?:^|\s)#|(?:^|\s)//|/\*|^\s*\*)\s*.*?\b(TODO|FIXME)\b(.*)")
+TODO_FIRST = re.compile(r"^(?:\(\w+\)\s*)?(TODO|FIXME)\b\s*(?:\(\w+\))?\s*:?\s*(.*)")
 DEFINITION = re.compile(r"\b(?:def|class|function|fn|func|struct|interface|enum|trait|const|let|var|val|type)\s+([A-Za-z_]\w*)")
+TYPE_SUFFIX = re.compile(r"(?:Tests?|Spec|IT|Impl)$")
+# One statement of code in a non-Python comment: a keyword or a call/assignment, ending in ; { or }. Javadoc {@code} prose is not code.
+STATEMENT = re.compile(r"^(?!.*\{@)(?:(?:return|if|for|while|switch|const|let|var|int|long|boolean|String|void|public|private|protected|static|final|import|package|try|catch|throw|new|fn|func|pub|use)\b.*|[\w.]+\s*(?:\(|=[^=]|\+=|-=).*)[;{}]\s*$")
 SUMMARY_FILE = re.compile(r"(?i)(?:^|/)(?:summary|implementation|changes|notes|plan|progress|status|todo)[\w-]*\.md$")
 MOCK_WORDS = re.compile(r"\.(?:assert_(?:called|any_call|has_calls|not_called|awaited)\w*|called\b|call_count|call_args\w*|mock_calls|await_count)")
 VERSION = re.compile(r'(?i)(?:"?version"?\s*[:=]\s*|__version__\s*=\s*|<version>)["\']?(\d+\.\d+(?:\.\d+)*(?:[-+.][\w.]+)?)')
@@ -37,6 +45,7 @@ DEPENDENCY = {"package.json": (re.compile(r'^\s*"([@\w./-]+)"\s*:\s*"(?:[\^~>=<*
 GREP_EXCLUDE = [":(exclude)*.lock", ":(exclude)package-lock.json", ":(exclude)CHANGELOG*", ":(exclude)HISTORY*", ":(exclude)docs/decisions.md"]
 CODE_STATEMENTS = (ast.Assign, ast.AugAssign, ast.Import, ast.ImportFrom, ast.FunctionDef, ast.ClassDef, ast.If, ast.For, ast.While, ast.With, ast.Raise)
 STOP_NAMES = {"main", "init", "index", "test", "tests", "setup", "utils", "util", "config", "app", "mod", "lib", "self", "none", "true", "false"}
+DEFAULT_OFF = {"ticket_comment"}  # many teams put the ticket next to a non-obvious condition on purpose; `--on ticket_comment` enables it
 
 
 def files(diff):
@@ -122,12 +131,31 @@ def words(name):
     return [w for seg in name.split("_") for w in re.findall(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z0-9]+|[A-Z]+", seg)]
 
 
+def definitions(line):
+    """Names defined on a code line; a comment line defines nothing, so "the type has" in a javadoc is not a definition."""
+    return [] if re.match(r"\s*(?:#|//|/?\*)", line) else DEFINITION.findall(line)
+
+
+def comment(text, ext):
+    """(body, kind) of the comment on a code line, or ("", ""). kind is "line" for # and //, "doc" for /* */ and javadoc continuations."""
+    if ext in HASH_EXT:
+        m = HASH_COMMENT.search(text)
+        return (m.group(1).strip(), "line") if m else ("", "")
+    m = SLASH_COMMENT.search(text)
+    if not m:
+        return "", ""
+    return (m.group(1).strip(), "line") if m.group(1) is not None else ((m.group(2) or m.group(3) or "").strip(), "doc")
+
+
 def line_checks(path, status, added):
     """Checks that need one added line at a time."""
     out = []
     if status == "new" and SUMMARY_FILE.search(path):
         out.append(Finding("summary_file", "error", path, 0, "a notes file nobody asked for; put the summary in your reply and delete the file"))
-    is_md, is_py = path.endswith((".md", ".rst", ".txt")), path.endswith(".py")
+    if DATA_PATH.search(path):
+        return out
+    ext = pathlib.Path(path).suffix.lower()
+    is_md, is_py, is_code = ext in (".md", ".rst", ".txt"), ext in (".py", ".pyi"), ext in CODE_EXT
     for n, text in added:
         if STYLE["emoji"].search("+" + text):
             out.append(Finding("emoji", "error", path, n, "emoji; use the plain word"))
@@ -137,25 +165,31 @@ def line_checks(path, status, added):
             if PROSE["caveat_heads"].search(text):
                 out.append(Finding("caveat_heading", "warn", path, n, "a caveats section buries the finding; state the fact in one footnote"))
             continue
-        if STYLE["broad_except"].search("+" + text):
+        if not is_code:
+            continue
+        if is_py and STYLE["broad_except"].search("+" + text):
             out.append(Finding("broad_except", "warn", path, n, "catches everything; catch the one exception this code can handle, let the rest raise"))
         m = LEFTOVER_NAME.search(text)
         if m:
             out.append(Finding("leftover_name", "warn", path, n, f"`{m.group(1)}` keeps an old version alive; delete it and update its callers"))
-        m = LEFTOVER_TODO.search(text)
-        if m and not re.search(r"\b\w+\b.*\b(because|since|when|after|until|blocked|needs|waiting)\b", m.group(2)):
-            out.append(Finding("todo_without_reason", "warn", path, n, f"{m.group(1)} without a reason; say what is missing and why, or do it now"))
-        m = DEFINITION.search(text)
-        if m and not m.group(1).startswith(("test", "__")) and len(words(m.group(1))) > 4:
-            out.append(Finding("long_name", "warn", path, n, f"`{m.group(1)}` is {len(words(m.group(1)))} words; name what it holds, as long as its neighbors' names"))
-        c = COMMENT.search(text)
-        body = re.sub(r"\s*\*/\s*$", "", (c.group(1) or c.group(2) or "")).strip() if c else ""
+        for name in definitions(text)[:1]:
+            if name.startswith(("test", "__")):
+                continue
+            n_words = len(words(TYPE_SUFFIX.sub("", name)))
+            if n_words > 4:
+                out.append(Finding("long_name", "warn", path, n, f"`{name}` is {n_words} words; name what it holds, as long as its neighbors' names"))
+        body, kind = comment(text, ext)
         body = re.sub(r"nostopit:\s*allow\b[\w ,]*;?", "", body).strip()
         if not body or body.lower().startswith(("noqa", "type:", "pragma", "pylint", "eslint", "shortcut:")):
             continue
-        if HISTORY.search(body) or TICKET.search(body):
-            out.append(Finding("provenance_comment", "warn", path, n, "comment describes the change, its review or its ticket; describe the code as it is now, the rest goes in the commit message"))
-        if looks_like_code(body, is_py):
+        m = TODO_FIRST.match(body)
+        if m and not re.search(r"\b(because|since|when|after|until|blocked|needs|waiting|once)\b", m.group(2)):
+            out.append(Finding("todo_without_reason", "warn", path, n, f"{m.group(1)} without a reason; say what is missing and why, or do it now"))
+        if HISTORY.search(body):
+            out.append(Finding("provenance_comment", "warn", path, n, "comment describes the change or its review; describe the code as it is now, the rest goes in the commit message"))
+        if TICKET.search(body):
+            out.append(Finding("ticket_comment", "warn", path, n, "ticket id in a comment; the ticket goes in the commit message unless the team keeps it next to the condition on purpose"))
+        if kind == "line" and looks_like_code(body, is_py):
             out.append(Finding("commented_code", "warn", path, n, "commented-out code; delete it, git keeps it"))
     return out
 
@@ -169,7 +203,7 @@ def looks_like_code(body, is_py):
         except (SyntaxError, ValueError):
             return False
         return any(isinstance(s, CODE_STATEMENTS) or (isinstance(s, ast.Expr) and isinstance(s.value, ast.Call)) for s in tree.body)
-    return bool(re.search(r"[;{}]\s*$", body) or re.match(r"(?:const|let|var|return|if|for|while|console\.|import |export |function\b)\s", body))
+    return STATEMENT.match(body) is not None
 
 
 def test_checks(root, path, added):
@@ -223,7 +257,7 @@ def stale_mentions(root, diff_files):
         gone = status[8:] if status.startswith("renamed ") else path if status == "deleted" else ""
         names = [pathlib.Path(gone).stem] if gone and pathlib.Path(gone).stem != pathlib.Path(path).stem else []
         for _, text in removed:
-            names += DEFINITION.findall(text) + re.findall(r"^\s*([A-Z][A-Z0-9_]{3,})\s*[:=]", text) + re.findall(r"^(\w{5,})\s*=", text)
+            names += definitions(text) + re.findall(r"^\s*([A-Z][A-Z0-9_]{3,})\s*[:=]", text) + re.findall(r"^(\w{5,})\s*=", text)
             if re.search(r"add_argument\(|add_option\(|\.option\(|\.flag\(|flag\.\w+\(", text):
                 names += re.findall(r"""["'](--[a-z][a-z0-9-]{2,})["']""", text)
         for name in names:
@@ -308,18 +342,27 @@ def commit_message(text):
 
 
 def house_names_long(root, path, added):
-    """True when the file's existing definitions already run to four words or more, so the codebase's style wins."""
-    try:
-        text = (pathlib.Path(root) / path).read_text(errors="replace")
-    except OSError:
-        return False
+    """True when the definitions already in this file and its sibling files of the same type run to four words or more: the codebase's style wins."""
+    full = pathlib.Path(root) / path
     new = {t for _, t in added}
-    counts = sorted(len(words(n)) for line in text.splitlines() if line not in new for n in DEFINITION.findall(line))
+    counts = []
+    try:
+        siblings = sorted(p for p in full.parent.iterdir() if p.suffix == full.suffix and p.is_file())[:30]
+    except OSError:
+        siblings = []
+    for p in siblings:
+        try:
+            lines = p.read_text(errors="replace").splitlines()
+        except OSError:
+            continue
+        counts += [len(words(TYPE_SUFFIX.sub("", n))) for line in lines if p != full or line not in new for n in definitions(line)]
+    counts.sort()
     return bool(counts) and counts[len(counts) // 2] >= 4
 
 
-def collect(diff, root=".", off=(), exclude=()):
-    """All findings for a diff, minus rules switched off, excluded paths and lines carrying `nostopit: allow`. Returns (findings, allowed)."""
+def collect(diff, root=".", off=(), exclude=(), on=()):
+    """All findings for a diff, minus rules switched off (or off by default and not switched on), excluded paths and lines carrying `nostopit: allow`. Returns (findings, allowed)."""
+    off = set(off) | (DEFAULT_OFF - set(on))
     diff_files = [f for f in files(diff) if not any(fnmatch.fnmatch(f[0], g) for g in exclude)]
     found = []
     for path, status, added, removed in diff_files:

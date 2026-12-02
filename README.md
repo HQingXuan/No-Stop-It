@@ -46,13 +46,14 @@ nostopit commit-msg .git/COMMIT_EDITMSG
 
 | Check | Fires on | Level |
 |---|---|---|
-| `emoji` | an emoji in code, a comment or a commit message | error |
+| `emoji` | an emoji in code, a comment or a commit message (data files such as logs, fixtures and snapshots are skipped) | error |
 | `summary_file` | a new `SUMMARY.md`, `NOTES.md`, `PLAN.md`, `CHANGES.md` | error |
 | `assertless_test`, `mock_only_test` | a Python test touched by the diff that has no assertion, or only `assert_called*`/`call_count` | error |
-| `provenance_comment` | a comment that cites a reviewer, a ticket id or "previously" | warn |
-| `commented_code` | a comment that parses as code | warn |
+| `provenance_comment` | a comment that describes the change or its review: "reviewer asked", "previously", "now uses" | warn |
+| `ticket_comment` | a ticket id in a comment; off by default (`--on ticket_comment`), since many teams keep the ticket next to a non-obvious condition on purpose | warn |
+| `commented_code` | a `#` or `//` comment that parses as code (Python by AST, other languages by a statement pattern; doc comments are never code) | warn |
 | `leftover_name`, `todo_without_reason` | `parse_old`, `_v2`; a TODO with no why | warn |
-| `long_name` | a definition over four words, unless the file's own names already run long | warn |
+| `long_name` | a definition over four words (type suffixes like `Test` and `Impl` do not count), unless the definitions in the file and its sibling files already run that long | warn |
 | `broad_except` | `except Exception:` | warn |
 | `stale_mention` | a definition, flag or file removed by the diff whose name still appears elsewhere in the repo | warn |
 | `duplicated_version` | a version changed in one manifest while another still has the old value | warn |
@@ -61,7 +62,9 @@ nostopit commit-msg .git/COMMIT_EDITMSG
 | `adverb_claim`, `caveat_heading` | an adverb in front of "tested" or "reviewed", a "Caveats:" heading, in a `.md` file or a commit body | warn |
 | `commit_subject`, `commit_paragraph` | a subject over 72 characters, a 40-word paragraph in the body | error |
 
-Every message says what to do instead. `--off RULE` switches one off per repo; `# nostopit: allow <rule>` on a line is the escape hatch for the real exception, and the report prints how many lines used it, so a sprayed allow is visible to the reviewer.
+Precision was measured on 45 real commits from two repositories (Java and Python): after the fixes in 0.6.1, every finding on the Java commits was a true `big_diff` or a comment saying "previously", and the Python findings were `except Exception`, emoji in status prints, one removed constant still used by another script, and adverb claims in markdown. The lines that used to fire wrongly (CSS inside a template, javadoc `{@code}` prose, ticket ids, a Java class name with a `Test` suffix) are in the selftest as fixtures that must stay clean.
+
+Every message says what to do instead. `--off RULE` switches one off per repo, `--on RULE` switches on a rule that is off by default; `# nostopit: allow <rule>` on a line is the escape hatch for the real exception, and the report prints how many lines used it, so a sprayed allow is visible to the reviewer.
 
 ### In the agent's loop
 
