@@ -14,7 +14,7 @@ requires-python = ">=3.9"
 nostopit = "nostopit.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/HQingXuan/No-Stop-It"
+Homepage = "https://github.com/HQingXuan/agent-team"
 
 [tool.setuptools]
 packages = ["nostopit"]

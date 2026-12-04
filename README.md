@@ -3,7 +3,7 @@
 <p align="center"><em>"No. Stop it." Rules that keep your coding agent from writing code that reads like AI code.</em></p>
 
 <p align="center">
-  <img src="https://img.shields.io/github/stars/HQingXuan/No-Stop-It?style=flat-square&color=111111&label=stars" alt="Stars">
+  <img src="https://img.shields.io/github/stars/HQingXuan/agent-team?style=flat-square&color=111111&label=stars" alt="Stars">
   <img src="https://img.shields.io/badge/works%20with-Claude%20Code%20%C2%B7%20Cursor%20%C2%B7%20Codex%20%C2%B7%20Copilot%20%C2%B7%20Gemini%20%C2%B7%20Kiro-111111?style=flat-square" alt="Works with Claude Code, Cursor, Codex, Copilot, Gemini, Kiro">
   <img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="MIT license">
 </p>
@@ -38,7 +38,7 @@ No-Stop-It gives your agent one rule for each. Every rule is **a sign you can ob
 A rule in a markdown file binds when the model happens to follow it. A check in a hook binds every time, costs no context tokens until it fires, and comes back with the fix in the message. So the mechanical half of the rules is code: `nostopit`, a stdlib-only Python checker that runs on the diff from the agent's hooks, from pre-commit and from CI, and the prose rules keep only what needs judgment.
 
 ```
-pip install git+https://github.com/HQingXuan/No-Stop-It
+pip install git+https://github.com/HQingXuan/agent-team
 nostopit diff                 # the working tree against HEAD, plus untracked files
 nostopit file src/app.py      # one file
 nostopit commit-msg .git/COMMIT_EDITMSG
@@ -139,7 +139,7 @@ The boundary between the two, from `no-stop-it-hld`: ask of every sentence which
 Send these as two separate prompts:
 
 ```
-/plugin marketplace add HQingXuan/No-Stop-It
+/plugin marketplace add HQingXuan/agent-team
 ```
 
 ```
@@ -149,31 +149,31 @@ Send these as two separate prompts:
 ### Cursor
 
 ```
-mkdir -p .cursor/rules && curl -fsSL https://raw.githubusercontent.com/HQingXuan/No-Stop-It/main/.cursor/rules/no-stop-it.mdc -o .cursor/rules/no-stop-it.mdc
+mkdir -p .cursor/rules && curl -fsSL https://raw.githubusercontent.com/HQingXuan/agent-team/main/.cursor/rules/no-stop-it.mdc -o .cursor/rules/no-stop-it.mdc
 ```
 
 ### Kiro
 
 ```
-mkdir -p .kiro/steering && curl -fsSL https://raw.githubusercontent.com/HQingXuan/No-Stop-It/main/.kiro/steering/no-stop-it.md -o .kiro/steering/no-stop-it.md
+mkdir -p .kiro/steering && curl -fsSL https://raw.githubusercontent.com/HQingXuan/agent-team/main/.kiro/steering/no-stop-it.md -o .kiro/steering/no-stop-it.md
 ```
 
 ### Codex, Windsurf, Cline, opencode, Devin, and any agent that reads `AGENTS.md`
 
 ```
-curl -fsSL https://raw.githubusercontent.com/HQingXuan/No-Stop-It/main/AGENTS.md >> AGENTS.md
+curl -fsSL https://raw.githubusercontent.com/HQingXuan/agent-team/main/AGENTS.md >> AGENTS.md
 ```
 
 ### GitHub Copilot
 
 ```
-mkdir -p .github && curl -fsSL https://raw.githubusercontent.com/HQingXuan/No-Stop-It/main/.github/copilot-instructions.md >> .github/copilot-instructions.md
+mkdir -p .github && curl -fsSL https://raw.githubusercontent.com/HQingXuan/agent-team/main/.github/copilot-instructions.md >> .github/copilot-instructions.md
 ```
 
 ### Gemini CLI
 
 ```
-gemini extensions install https://github.com/HQingXuan/No-Stop-It
+gemini extensions install https://github.com/HQingXuan/agent-team
 ```
 
 ### DeepSeek, Qwen, Kimi, or any other model
@@ -187,7 +187,7 @@ All of these are copies of the same two always-on skills, kept in sync by `pytho
 `no-stop-it-docs`, `no-stop-it-hld` and `no-stop-it-lld` are not in the always-on copies; they are meant to load when a document is being written. The Claude Code plugin ships them. For Kiro, install them as skills:
 
 ```
-for s in no-stop-it-docs no-stop-it-hld no-stop-it-lld; do mkdir -p ~/.kiro/skills/$s && curl -fsSL https://raw.githubusercontent.com/HQingXuan/No-Stop-It/main/skills/$s/SKILL.md -o ~/.kiro/skills/$s/SKILL.md; done
+for s in no-stop-it-docs no-stop-it-hld no-stop-it-lld; do mkdir -p ~/.kiro/skills/$s && curl -fsSL https://raw.githubusercontent.com/HQingXuan/agent-team/main/skills/$s/SKILL.md -o ~/.kiro/skills/$s/SKILL.md; done
 ```
 
 For any other agent, paste the relevant `SKILL.md` into the conversation when you start a doc.
